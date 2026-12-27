@@ -197,7 +197,14 @@ window.PORTFOLIO_DATA = {
       problem: "Produk SaaS kafe sebelumnya rentan duplikasi manajemen user, autentikasi terpisah, dan risiko kebocoran data lintas tenant.",
       solution: "Merancang arsitektur control plane terpusat dengan Keycloak SSO serta isolasi PostgreSQL schema per tenant dan Docker Compose.",
       tags: ["Java 21", "Spring Boot 3", "PostgreSQL", "Keycloak SSO"],
-      mockupType: "pos"
+      mockupType: "pos",
+      nodes3d: [
+        { label: "POS UI", sub: "React", color: "#F59E0B" },
+        { label: "Control Plane", sub: "Spring 3", color: "#6DB33F" },
+        { label: "Keycloak SSO", sub: "OIDC", color: "#38BDF8" },
+        { label: "PG Tenant DB", sub: "Schema", color: "#60A5FA" },
+        { label: "MinIO S3", sub: "Object", color: "#C72E49" }
+      ]
     },
     {
       id: "kemplo",
@@ -211,7 +218,13 @@ window.PORTFOLIO_DATA = {
       problem: "Konten direktori lokal & arsip suara sulit ditemukan mesin pencari jika dibangun sebagai SPA murni.",
       solution: "Menggabungkan Astro SSR untuk indeksabilitas penuh, PostGIS + Leaflet untuk query radius presisi, serta CI/CD Docker otomatis ke VPS.",
       tags: ["Astro SSR", "React Islands", "PostGIS", "Leaflet"],
-      mockupType: "geo"
+      mockupType: "geo",
+      nodes3d: [
+        { label: "Astro SSR", sub: "Islands", color: "#FF5D01" },
+        { label: "Spring API", sub: "v3.3", color: "#6DB33F" },
+        { label: "PostGIS", sub: "Spatial", color: "#38BDF8" },
+        { label: "MinIO Audio", sub: "S3", color: "#C72E49" }
+      ]
     },
     {
       id: "suar",
@@ -225,7 +238,13 @@ window.PORTFOLIO_DATA = {
       problem: "Portal organisasi sosial membutuhkan kecepatan indeksasi berita dan alur redaksi yang rapi tanpa merusak tampilan legacy.",
       solution: "Membangun monorepo decoupled SvelteKit 2 SSR + Spring Boot 3 dengan migrasi Flyway terkontrol dan paritas visual 100%.",
       tags: ["SvelteKit 2", "Spring Boot 3", "Flyway", "Docker"],
-      mockupType: "news"
+      mockupType: "news",
+      nodes3d: [
+        { label: "SvelteKit 2", sub: "SSR", color: "#FF3E00" },
+        { label: "Spring Boot 3", sub: "REST", color: "#6DB33F" },
+        { label: "Flyway + PG", sub: "Schema", color: "#60A5FA" },
+        { label: "MinIO S3", sub: "Media", color: "#C72E49" }
+      ]
     },
     {
       id: "aneka",
@@ -239,7 +258,13 @@ window.PORTFOLIO_DATA = {
       problem: "Pencatatan servis manual di buku rentan hilang, sulit dilacak historinya, dan kalkulasi biaya rawan salah hitung.",
       solution: "Mengembangkan sistem monitoring tiket servis berbasis web dengan standar penomoran otomatis, lampiran foto S3, dan cetak nota PDF.",
       tags: ["React 19", "Spring Boot 3", "PostgreSQL 16", "MinIO"],
-      mockupType: "service"
+      mockupType: "service",
+      nodes3d: [
+        { label: "React 19 UI", sub: "SPA", color: "#61DAFB" },
+        { label: "Spring Boot 3", sub: "API", color: "#6DB33F" },
+        { label: "PostgreSQL 16", sub: "Data", color: "#60A5FA" },
+        { label: "PDF + MinIO", sub: "Receipt", color: "#F59E0B" }
+      ]
     },
     {
       id: "yukstuku",
@@ -253,7 +278,13 @@ window.PORTFOLIO_DATA = {
       problem: "Katalog UMKM tradisional dan rantai pasok akuakultur memerlukan storefront SEO-friendly yang terhubung ke mesin commerce kuat.",
       solution: "Menerapkan pola hybrid headless: Astro SSR + React Islands di depan, serta mesin commerce Java/Spring Boot di belakang.",
       tags: ["Astro SSR", "Java", "Shopizer", "Docker CI/CD"],
-      mockupType: "ecom"
+      mockupType: "ecom",
+      nodes3d: [
+        { label: "Astro Islands", sub: "SSR", color: "#FF5D01" },
+        { label: "Shopizer Core", sub: "Java", color: "#F59E0B" },
+        { label: "Dual DB", sub: "PG/MySQL", color: "#60A5FA" },
+        { label: "Docker CI/CD", sub: "VPS", color: "#2496ED" }
+      ]
     },
     {
       id: "takar",
@@ -267,7 +298,13 @@ window.PORTFOLIO_DATA = {
       problem: "Aplikasi pencatat uang biasa hanya merekam pengeluaran masa lalu tanpa memberi peringatan sebelum anggaran bocor.",
       solution: "Membangun copilot finansial proaktif dengan manajemen amplop zero-based, enkripsi token API, serta unit test service layer.",
       tags: ["Java 21", "Spring Boot 3.3", "Redis", "React PWA"],
-      mockupType: "fin"
+      mockupType: "fin",
+      nodes3d: [
+        { label: "React PWA", sub: "Client", color: "#61DAFB" },
+        { label: "Spring 3.3", sub: "Core", color: "#6DB33F" },
+        { label: "Redis Cache", sub: "State", color: "#DC382D" },
+        { label: "PostgreSQL 16", sub: "Ledger", color: "#60A5FA" }
+      ]
     }
   ],
 

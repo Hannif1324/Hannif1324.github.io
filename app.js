@@ -248,12 +248,12 @@ Part of     : Hannif1324.github.io
   }
 
   /**
-   * @description : Merender filter kategori dan kartu proyek sesuai kategori aktif.
+   * @description : Menginisialisasi dan memfilter kartu proyek menggunakan GSAP Flip layout morphing.
    * @param {string} activeCategory - Kategori yang sedang dipilih ('Semua' atau nama kategori).
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function renderProjects(activeCategory = "Semua") {
     const filterBar = document.getElementById("filterBar");
@@ -261,49 +261,90 @@ Part of     : Hannif1324.github.io
     if (!filterBar || !grid) return;
 
     const categories = ["Semua", ...new Set(DATA.projects.map((p) => p.category))];
-    filterBar.innerHTML = categories
-      .map((cat) => {
-        const count = cat === "Semua" ? DATA.projects.length : DATA.projects.filter((p) => p.category === cat).length;
-        const active = cat === activeCategory ? "is-active" : "";
-        return `<button type="button" class="filter-pill ${active}" role="tab" aria-selected="${cat === activeCategory}" data-filter="${cat}">${cat} (${count})</button>`;
-      })
-      .join("");
-
-    const filtered = activeCategory === "Semua"
-      ? DATA.projects
-      : DATA.projects.filter((p) => p.category === activeCategory);
-
-    grid.innerHTML = filtered
-      .map(
-        (p) => `
-        <button type="button" class="project-card spotlight-card tilt-card" data-project-id="${p.id}" aria-label="Buka detail studi kasus ${p.title}">
-          ${buildMockupHTML(p.mockupType, p.id)}
-          <div class="project-card__body">
-            <div class="project-card__top">
-              <span class="mono-eyebrow">${p.num}</span>
-              <span class="status-pill ${p.isPublic ? "status-pill--public" : ""}">${p.status}</span>
-            </div>
-            <h3 class="project-card__title">${p.title}</h3>
-            <p class="project-card__desc">${p.summary}</p>
-            <div class="project-card__tags">
-              ${p.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
-            </div>
-            <div class="project-card__cta">
-              <span>Lihat Arsitektur</span>
-              <span aria-hidden="true">↗</span>
-            </div>
-          </div>
-        </button>`
-      )
-      .join("");
+    if (!filterBar.dataset.initialized) {
+      filterBar.innerHTML = categories
+        .map((cat) => {
+          const count = cat === "Semua" ? DATA.projects.length : DATA.projects.filter((p) => p.category === cat).length;
+          return `<button type="button" class="filter-pill" role="tab" aria-selected="false" data-filter="${cat}">${cat} (${count})</button>`;
+        })
+        .join("");
+      filterBar.querySelectorAll("[data-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => renderProjects(btn.dataset.filter));
+      });
+      filterBar.dataset.initialized = "1";
+    }
 
     filterBar.querySelectorAll("[data-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => renderProjects(btn.dataset.filter));
+      const isAct = btn.dataset.filter === activeCategory;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
     });
 
-    grid.querySelectorAll("[data-project-id]").forEach((card) => {
-      card.addEventListener("click", () => openCaseModal(card.dataset.projectId));
-    });
+    if (!grid.dataset.initialized) {
+      grid.innerHTML = DATA.projects
+        .map(
+          (p) => `
+          <button type="button" class="project-card spotlight-card tilt-card" data-project-id="${p.id}" data-category="${p.category}" aria-label="Buka detail studi kasus ${p.title}">
+            ${buildMockupHTML(p.mockupType, p.id)}
+            <div class="project-card__body">
+              <div class="project-card__top">
+                <span class="mono-eyebrow">${p.num}</span>
+                <span class="status-pill ${p.isPublic ? "status-pill--public" : ""}">${p.status}</span>
+              </div>
+              <h3 class="project-card__title">${p.title}</h3>
+              <p class="project-card__desc">${p.summary}</p>
+              <div class="project-card__tags">
+                ${p.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
+              </div>
+              <div class="project-card__cta">
+                <span>Lihat Arsitektur</span>
+                <span aria-hidden="true">↗</span>
+              </div>
+            </div>
+          </button>`
+        )
+        .join("");
+      grid.querySelectorAll("[data-project-id]").forEach((card) => {
+        card.addEventListener("click", () => openCaseModal(card.dataset.projectId));
+      });
+      grid.dataset.initialized = "1";
+    }
+
+    const cards = Array.from(grid.querySelectorAll(".project-card"));
+    const reduced = document.documentElement.getAttribute("data-motion") === "reduced";
+    const canFlip = Boolean(window.gsap && window.Flip && !reduced && filterBar.dataset.hasFiltered === "1");
+    filterBar.dataset.hasFiltered = "1";
+
+    const matchCount = cards.filter((c) => activeCategory === "Semua" || c.dataset.category === activeCategory).length;
+
+    const applyFilter = () => {
+      cards.forEach((card) => {
+        const matches = activeCategory === "Semua" || card.dataset.category === activeCategory;
+        card.hidden = !matches;
+      });
+    };
+
+    if (canFlip) {
+      // Tear down horizontal pin temporarily so Flip measures clean natural layout
+      if (window.HannsMotion && typeof window.HannsMotion.teardownHorizontalGallery === "function") {
+        window.HannsMotion.teardownHorizontalGallery();
+      }
+      const state = window.Flip.getState(cards);
+      applyFilter();
+      window.Flip.from(state, {
+        duration: 0.55,
+        ease: "power3.out",
+        stagger: 0.04,
+        scale: true,
+        simple: true,
+        onComplete: () => {
+          window.HannsMotion?.refreshHorizontalGallery?.(matchCount);
+        }
+      });
+    } else {
+      applyFilter();
+      window.HannsMotion?.refreshHorizontalGallery?.(matchCount);
+    }
   }
 
   /**
@@ -361,6 +402,11 @@ Part of     : Hannif1324.github.io
     body.innerHTML = `
       <h3 class="modal__title" id="caseModalTitle">${project.title}</h3>
       <p class="section__desc" style="margin-top:0">${project.summary}</p>
+      <div class="arch3d-stage" id="modalArch3dWrap" hidden>
+        <span class="arch3d-badge">3D ARSITEKTUR · DRAG UNTUK PUTAR</span>
+        <canvas id="modalArch3dCanvas" aria-label="Diagram 3D interaktif arsitektur ${project.title}"></canvas>
+        <div class="arch3d-labels" id="modalArch3dLabels"></div>
+      </div>
       <div class="modal__flow">${project.flow}</div>
       <div class="modal__grid">
         <div class="modal__box">
@@ -391,6 +437,17 @@ Part of     : Hannif1324.github.io
     backdrop.hidden = false;
     modal.hidden = false;
     document.body.style.overflow = "hidden";
+    window.HannsMotion?.pauseLenis?.();
+    const wrap3d = document.getElementById("modalArch3dWrap");
+    if (wrap3d && window.HannsWebGL && typeof window.HannsWebGL.mountModalScene === "function") {
+      if (window.HannsWebGL.ready) {
+        window.HannsWebGL.mountModalScene(wrap3d, project);
+      } else {
+        window.HannsWebGL.readyPromise?.then((ok) => {
+          if (ok && !modal.hidden) window.HannsWebGL.mountModalScene(wrap3d, project);
+        });
+      }
+    }
     const closeBtn = document.getElementById("caseModalClose");
     if (closeBtn) closeBtn.focus();
   }
@@ -400,14 +457,16 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function closeCaseModal() {
+    window.HannsWebGL?.disposeModalScene?.();
     const modal = document.getElementById("caseModal");
     const backdrop = document.getElementById("caseModalBackdrop");
     if (modal) modal.hidden = true;
     if (backdrop) backdrop.hidden = true;
     document.body.style.overflow = "";
+    window.HannsMotion?.resumeLenis?.();
   }
 
   /**
@@ -449,6 +508,7 @@ Part of     : Hannif1324.github.io
     document.documentElement.setAttribute("data-theme", next);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute("content", next === "dark" ? "#080A0E" : "#FFFFFF");
+    window.HannsWebGL?.setTheme?.(next);
     try {
       localStorage.setItem("hanns-theme", next);
     } catch (err) {

@@ -1,7 +1,7 @@
 /* [AGENT-GENERATED]
-Description : 4-layer GPU motion & rich interaction engine (particle canvas, typing switcher, scroll choreography, counters, spotlight, 3D tilt, magnetic CTAs, ripple, Tech Inspector, Command Palette, Mini Terminal)
+Description : Tier 3 GSAP 3.13 (ScrollTrigger, Flip, SplitText, quickTo) + Lenis 1.3.4 smooth scroll + Three.js 3-Act morphing orchestration, Pinned Horizontal Project Gallery, trailing cursor, Tech Inspector, Command Palette, and Mini Terminal
 Created     : 2026-12-27
-Modified    : 2026-12-27
+Modified    : 2026-12-28
 Part of     : Hannif1324.github.io
 */
 
@@ -15,14 +15,31 @@ Part of     : Hannif1324.github.io
     return;
   }
 
+  const hasGSAP = Boolean(window.gsap);
+  const hasScrollTrigger = Boolean(window.gsap && window.ScrollTrigger);
+  const hasSplitText = Boolean(window.gsap && window.SplitText);
+  const hasLenis = Boolean(window.Lenis);
+
+  if (hasGSAP) {
+    const plugins = [];
+    if (window.ScrollTrigger) plugins.push(window.ScrollTrigger);
+    if (window.Flip) plugins.push(window.Flip);
+    if (window.SplitText) plugins.push(window.SplitText);
+    if (plugins.length) window.gsap.registerPlugin(...plugins);
+  }
+
+  let lenis = null;
+  let hScrollTrigger = null;
+  let morphTriggers = [];
   let canvasControl = { resume: () => {}, pause: () => {} };
+  let currentVisibleProjects = DATA.projects.length;
 
   /**
    * @description : Mengecek apakah mode gerak dikurangi oleh OS atau tombol manual pengguna.
    * @returns {boolean} - True bila animasi berat harus dinonaktifkan.
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function isMotionReduced() {
     if (document.documentElement.getAttribute("data-motion") === "reduced") return true;
@@ -30,11 +47,241 @@ Part of     : Hannif1324.github.io
   }
 
   /**
-   * @description : Mengaktifkan tombol toggle animasi (penuh vs minimal) dengan persistensi localStorage.
+   * @description : Menginisialisasi Lenis smooth scroll yang tersinkronisasi penuh ke GSAP ticker.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
+   */
+  function initLenisAndTicker() {
+    if (hasLenis && !isMotionReduced()) {
+      try {
+        lenis = new window.Lenis({
+          duration: 1.12,
+          smoothWheel: true,
+          touchMultiplier: 1.25
+        });
+        if (hasScrollTrigger) {
+          lenis.on("scroll", window.ScrollTrigger.update);
+        }
+      } catch (err) {
+        console.warn("Lenis gagal diinisialisasi:", err);
+        lenis = null;
+      }
+    }
+
+    if (hasGSAP) {
+      window.gsap.ticker.add((time) => {
+        if (lenis && !isMotionReduced()) {
+          lenis.raf(time * 1000);
+        }
+        window.HannsWebGL?.renderFrame?.(time);
+      });
+      window.gsap.ticker.lagSmoothing(0);
+    } else {
+      const loop = (now) => {
+        window.HannsWebGL?.renderFrame?.(now * 0.001);
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+
+    // Smooth anchor navigation via Lenis
+    document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+      anchor.addEventListener("click", (e) => {
+        const href = anchor.getAttribute("href");
+        if (!href || href === "#") return;
+        const target = document.querySelector(href);
+        if (!target) return;
+        if (lenis && !isMotionReduced()) {
+          e.preventDefault();
+          lenis.scrollTo(target, { offset: -72, duration: 1.0 });
+        }
+      });
+    });
+  }
+
+  /**
+   * @description : Menghentikan atau melanjutkan Lenis saat modal dibuka/ditutup.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function pauseLenis() {
+    if (lenis) lenis.stop();
+  }
+  function resumeLenis() {
+    if (lenis && !isMotionReduced()) lenis.start();
+  }
+
+  /**
+   * @description : Menghubungkan GSAP ScrollTrigger ke uniform morphing 3 Babak pada Three.js WebGL Stage.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function setupWebGLMorphScroll() {
+    morphTriggers.forEach((tr) => tr.kill());
+    morphTriggers = [];
+
+    if (!hasScrollTrigger || isMotionReduced()) return;
+    const uniforms = window.HannsWebGL?.getUniforms?.();
+    if (!uniforms) return;
+
+    const act1 = window.gsap.to(uniforms.uMorph1, {
+      value: 1,
+      ease: "none",
+      scrollTrigger: {
+        trigger: "#tentang",
+        start: "top 95%",
+        end: "bottom 45%",
+        scrub: 0.65
+      }
+    });
+    const act2 = window.gsap.to(uniforms.uMorph2, {
+      value: 1,
+      ease: "none",
+      scrollTrigger: {
+        trigger: "#keahlian",
+        start: "top 92%",
+        end: "top 18%",
+        scrub: 0.65
+      }
+    });
+
+    if (act1.scrollTrigger) morphTriggers.push(act1.scrollTrigger);
+    if (act2.scrollTrigger) morphTriggers.push(act2.scrollTrigger);
+  }
+
+  /**
+   * @description : Membongkar Pinned Horizontal Project Gallery agar layout kembali ke grid normal.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function teardownHorizontalGallery() {
+    if (hScrollTrigger) {
+      hScrollTrigger.kill();
+      hScrollTrigger = null;
+    }
+    const grid = document.getElementById("projectsGrid");
+    const viewport = document.getElementById("projectsViewport");
+    const cue = document.getElementById("hscrollCue");
+    if (grid) {
+      grid.classList.remove("is-horizontal");
+      if (hasGSAP) window.gsap.set(grid, { clearProps: "transform" });
+    }
+    viewport?.classList.remove("is-hscroll");
+    cue?.classList.remove("is-visible");
+  }
+
+  /**
+   * @description : Mengaktifkan Pinned Horizontal Project Gallery (khusus desktop >= 1024px dan >= 3 kartu terlihat).
+   * @param {number} visibleCount - Jumlah kartu proyek yang sedang tampil setelah filter.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function refreshHorizontalGallery(visibleCount = currentVisibleProjects) {
+    currentVisibleProjects = visibleCount;
+    teardownHorizontalGallery();
+
+    if (!hasScrollTrigger || isMotionReduced() || window.innerWidth < 1024 || visibleCount < 3) {
+      if (hasScrollTrigger) window.ScrollTrigger.refresh();
+      return;
+    }
+
+    const section = document.getElementById("proyek");
+    const viewport = document.getElementById("projectsViewport");
+    const grid = document.getElementById("projectsGrid");
+    const cue = document.getElementById("hscrollCue");
+    const fill = document.getElementById("hscrollFill");
+    if (!section || !viewport || !grid) return;
+
+    viewport.classList.add("is-hscroll");
+    grid.classList.add("is-horizontal");
+    cue?.classList.add("is-visible");
+
+    const maxShift = Math.max(0, grid.scrollWidth - viewport.clientWidth);
+    if (maxShift < 40) {
+      teardownHorizontalGallery();
+      return;
+    }
+
+    const skewTo = window.gsap.quickTo(grid, "skewX", { duration: 0.25, ease: "power2.out" });
+
+    const tween = window.gsap.to(grid, {
+      x: () => -Math.max(0, grid.scrollWidth - viewport.clientWidth),
+      ease: "none",
+      scrollTrigger: {
+        trigger: section,
+        start: "top 64px",
+        end: () => `+=${Math.max(400, grid.scrollWidth - viewport.clientWidth)}`,
+        pin: true,
+        scrub: 0.7,
+        anticipatePin: 1,
+        invalidateOnRefresh: true,
+        onUpdate: (self) => {
+          if (fill) fill.style.transform = `scaleX(${self.progress.toFixed(4)})`;
+          const vel = Math.max(-2.2, Math.min(2.2, self.getVelocity() * -0.0009));
+          skewTo(vel);
+        },
+        onLeave: () => skewTo(0),
+        onLeaveBack: () => skewTo(0)
+      }
+    });
+
+    hScrollTrigger = tween.scrollTrigger;
+    window.ScrollTrigger.refresh();
+  }
+
+  /**
+   * @description : Animasi editorial GSAP SplitText pada judul seksi non-gradien.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function initSplitHeadings() {
+    if (!hasGSAP || !hasSplitText || !hasScrollTrigger || isMotionReduced()) return;
+    try {
+      document.querySelectorAll(".section__title").forEach((heading) => {
+        if (heading.querySelector(".text-gradient")) return;
+        const split = new window.SplitText(heading, { type: "words", wordsClass: "split-word" });
+        split.words.forEach((w) => {
+          const wrap = document.createElement("span");
+          wrap.className = "split-word-mask";
+          w.parentNode.insertBefore(wrap, w);
+          wrap.appendChild(w);
+        });
+        window.gsap.from(split.words, {
+          yPercent: 112,
+          opacity: 0,
+          duration: 0.65,
+          stagger: 0.045,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: heading,
+            start: "top 88%",
+            once: true
+          }
+        });
+      });
+    } catch (err) {
+      console.warn("SplitText dilewati:", err);
+    }
+  }
+
+  /**
+   * @description : Mengaktifkan tombol toggle animasi (penuh vs minimal) yang mengendalikan WebGL, Lenis, & Horizontal Gallery.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
    */
   function initMotionToggle() {
     const btn = document.getElementById("motionToggle");
@@ -44,28 +291,39 @@ Part of     : Hannif1324.github.io
       if (reduced) {
         document.documentElement.removeAttribute("data-motion");
         try { localStorage.setItem("hanns-motion", "full"); } catch (e) {}
-        canvasControl.resume();
-        APP.showToast("Animasi penuh aktif");
+        if (window.HannsWebGL?.ready) window.HannsWebGL.resume();
+        else canvasControl.resume();
+        if (lenis) lenis.start();
+        setupWebGLMorphScroll();
+        refreshHorizontalGallery(currentVisibleProjects);
+        APP.showToast("Animasi GSAP + Three.js aktif");
       } else {
         document.documentElement.setAttribute("data-motion", "reduced");
         try { localStorage.setItem("hanns-motion", "reduced"); } catch (e) {}
+        window.HannsWebGL?.pause?.();
         canvasControl.pause();
+        window.HannsWebGL?.disposeModalScene?.();
+        if (lenis) lenis.stop();
+        teardownHorizontalGallery();
+        morphTriggers.forEach((tr) => tr.kill());
+        morphTriggers = [];
         APP.showToast("Mode tenang aktif (animasi dikurangi)");
       }
     });
   }
 
   /**
-   * @description : Engine partikel cahaya amber di Hero Canvas yang otomatis pause saat tidak terlihat.
+   * @description : Fallback canvas 2D amber particles (hanya aktif bila Three.js CDN gagal dimuat atau WebGL nonaktif).
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
-  function initHeroCanvas() {
+  function initHeroFallbackCanvas() {
     const canvas = document.getElementById("heroCanvas");
     const hero = document.getElementById("top");
     if (!canvas || !hero) return;
+    if (window.HannsWebGL?.ready) return;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -74,8 +332,7 @@ Part of     : Hannif1324.github.io
     let width = 0;
     let height = 0;
     let visible = true;
-    const pointer = { x: -999, y: -999, active: false };
-    const count = window.innerWidth < 768 ? 16 : 36;
+    const count = window.innerWidth < 768 ? 14 : 30;
     const particles = [];
 
     const resize = () => {
@@ -87,7 +344,6 @@ Part of     : Hannif1324.github.io
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-
     const seed = () => {
       particles.length = 0;
       for (let i = 0; i < count; i++) {
@@ -101,67 +357,25 @@ Part of     : Hannif1324.github.io
         });
       }
     };
-
     const frame = () => {
-      if (!visible || document.hidden || isMotionReduced()) {
+      if (window.HannsWebGL?.ready || !visible || document.hidden || isMotionReduced()) {
         rafId = null;
         return;
       }
       ctx.clearRect(0, 0, width, height);
-      const isLight = document.documentElement.getAttribute("data-theme") === "light";
-      const rgb = isLight ? "217,119,6" : "245,158,11";
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < -10) p.x = width + 10;
-        if (p.x > width + 10) p.x = -10;
-        if (p.y < -10) p.y = height + 10;
-        if (p.y > height + 10) p.y = -10;
-
+      const rgb = document.documentElement.getAttribute("data-theme") === "light" ? "217,119,6" : "245,158,11";
+      particles.forEach((p) => {
+        p.x = (p.x + p.vx + width) % width;
+        p.y = (p.y + p.vy + height) % height;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${rgb},${isLight ? p.alpha * 0.72 : p.alpha})`;
+        ctx.fillStyle = `rgba(${rgb},${p.alpha})`;
         ctx.fill();
-
-        // Connect subtle amber lines between nearby particles
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 115) {
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = `rgba(${rgb},${(1 - dist / 115) * (isLight ? 0.12 : 0.16)})`;
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-          }
-        }
-
-        // Link to cursor when hovering hero
-        if (pointer.active) {
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 155) {
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(pointer.x, pointer.y);
-            ctx.strokeStyle = `rgba(${rgb},${(1 - dist / 155) * (isLight ? 0.25 : 0.34)})`;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-          }
-        }
-      }
-
+      });
       rafId = requestAnimationFrame(frame);
     };
-
     const resume = () => {
-      if (!rafId && visible && !document.hidden && !isMotionReduced()) {
+      if (!rafId && !window.HannsWebGL?.ready && visible && !document.hidden && !isMotionReduced()) {
         rafId = requestAnimationFrame(frame);
       }
     };
@@ -177,35 +391,6 @@ Part of     : Hannif1324.github.io
     resize();
     seed();
     resume();
-
-    window.addEventListener("resize", () => {
-      resize();
-      seed();
-    }, { passive: true });
-
-    hero.addEventListener("pointermove", (e) => {
-      const rect = hero.getBoundingClientRect();
-      pointer.x = e.clientX - rect.left;
-      pointer.y = e.clientY - rect.top;
-      pointer.active = true;
-    }, { passive: true });
-
-    hero.addEventListener("pointerleave", () => {
-      pointer.active = false;
-    });
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) pause();
-      else resume();
-    });
-
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver((entries) => {
-        visible = Boolean(entries[0]?.isIntersecting);
-        if (visible) resume();
-        else pause();
-      }, { threshold: 0.01 }).observe(hero);
-    }
   }
 
   /**
@@ -213,7 +398,7 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initRoleTyper() {
     const el = document.getElementById("roleTyper");
@@ -252,7 +437,6 @@ Part of     : Hannif1324.github.io
         setTimeout(tick, 32);
       }
     };
-
     setTimeout(tick, 2400);
   }
 
@@ -261,7 +445,7 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initScrollChoreography() {
     const bar = document.getElementById("scrollProgress");
@@ -274,7 +458,6 @@ Part of     : Hannif1324.github.io
       const docHeight = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const progress = Math.min(1, Math.max(0, window.scrollY / docHeight));
       if (bar) bar.style.setProperty("--scroll-progress", progress.toFixed(4));
-
       if (!isMotionReduced() && window.scrollY < 900) {
         const y = window.scrollY;
         if (ring) ring.style.transform = `translate3d(0, ${y * 0.08}px, 0)`;
@@ -296,7 +479,7 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initCounters() {
     const targets = document.querySelectorAll("[data-count]");
@@ -328,20 +511,47 @@ Part of     : Hannif1324.github.io
         }
       });
     }, { threshold: 0.4 });
-
     targets.forEach((el) => observer.observe(el));
   }
 
   /**
-   * @description : Mengaktifkan spotlight radial cursor, 3D tilt kartu, magnetic CTAs, dan parallax Hero (khusus desktop fine-pointer).
+   * @description : Mengaktifkan GSAP quickTo trailing cursor ring, magnetic CTAs, cursor spotlight, 3D tilt, & Three.js mouse parallax.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initPointerInteractions() {
     const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     if (!finePointer) return;
+
+    // Trailing amber cursor ring with GSAP quickTo
+    const cursorRing = document.getElementById("cursorRing");
+    if (cursorRing && hasGSAP) {
+      const xTo = window.gsap.quickTo(cursorRing, "x", { duration: 0.28, ease: "power3.out" });
+      const yTo = window.gsap.quickTo(cursorRing, "y", { duration: 0.28, ease: "power3.out" });
+
+      document.addEventListener("pointermove", (e) => {
+        if (isMotionReduced()) {
+          cursorRing.classList.remove("is-visible");
+          return;
+        }
+        cursorRing.classList.add("is-visible");
+        xTo(e.clientX);
+        yTo(e.clientY);
+        const hoverable = e.target.closest("a, button, .tech-tile, .project-card, input, textarea, select");
+        cursorRing.classList.toggle("is-hover", Boolean(hoverable));
+      }, { passive: true });
+      document.addEventListener("pointerleave", () => cursorRing.classList.remove("is-visible"));
+    }
+
+    // Global mouse coordinates for Three.js WebGL parallax
+    document.addEventListener("pointermove", (e) => {
+      if (isMotionReduced()) return;
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      window.HannsWebGL?.setMouse?.(nx, ny);
+    }, { passive: true });
 
     // Delegated spotlight radial glow
     document.addEventListener("pointermove", (e) => {
@@ -353,7 +563,7 @@ Part of     : Hannif1324.github.io
       card.style.setProperty("--my", `${(e.clientY - rect.top).toFixed(1)}px`);
     }, { passive: true });
 
-    // Delegated 3D perspective tilt on service/project/lab cards
+    // Smooth 3D tilt on cards
     let activeTilt = null;
     document.addEventListener("pointermove", (e) => {
       if (isMotionReduced()) return;
@@ -369,7 +579,6 @@ Part of     : Hannif1324.github.io
       const py = (e.clientY - rect.top) / rect.height - 0.5;
       card.style.transform = `perspective(900px) rotateX(${(-py * 7).toFixed(2)}deg) rotateY(${(px * 7).toFixed(2)}deg) translateY(-4px)`;
     }, { passive: true });
-
     document.addEventListener("pointerleave", () => {
       if (activeTilt) {
         activeTilt.style.transform = "";
@@ -396,18 +605,22 @@ Part of     : Hannif1324.github.io
       });
     }
 
-    // Magnetic hover pull on primary CTAs & social circles
+    // Elastic magnetic hover pull using GSAP quickTo
     document.querySelectorAll(".btn--amber, .hero__cta .btn--ghost, .social-circle").forEach((el) => {
-      el.addEventListener("pointermove", (e) => {
-        if (isMotionReduced()) return;
-        const rect = el.getBoundingClientRect();
-        const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.18;
-        const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.18;
-        el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
-      }, { passive: true });
-      el.addEventListener("pointerleave", () => {
-        el.style.transform = "";
-      });
+      if (hasGSAP) {
+        const mx = window.gsap.quickTo(el, "x", { duration: 0.35, ease: "elastic.out(1, 0.45)" });
+        const my = window.gsap.quickTo(el, "y", { duration: 0.35, ease: "elastic.out(1, 0.45)" });
+        el.addEventListener("pointermove", (e) => {
+          if (isMotionReduced()) return;
+          const rect = el.getBoundingClientRect();
+          mx((e.clientX - (rect.left + rect.width / 2)) * 0.22);
+          my((e.clientY - (rect.top + rect.height / 2)) * 0.22);
+        }, { passive: true });
+        el.addEventListener("pointerleave", () => {
+          mx(0);
+          my(0);
+        });
+      }
     });
   }
 
@@ -416,7 +629,7 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initClickRipple() {
     document.addEventListener("click", (e) => {
@@ -441,7 +654,7 @@ Part of     : Hannif1324.github.io
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initTechInspector() {
     const tiles = document.querySelectorAll(".tech-tile[data-tech-idx]");
@@ -476,17 +689,16 @@ Part of     : Hannif1324.github.io
     tiles.forEach((tile) => {
       tile.addEventListener("click", () => selectTile(Number(tile.dataset.techIdx)));
     });
-
-    // Pre-select Java 21 on initial load so the inspector feels alive
     selectTile(0);
   }
 
   /**
    * @description : Mengaktifkan Command Palette (Ctrl+K) dengan pencarian cepat, navigasi keyboard, dan Light Dismiss.
-   * @returns {object} - Kontrol { open, close } untuk dipakai oleh modul lain.
+   * @param {Function} openTerminalFn - Callback untuk membuka Mini Terminal.
+   * @returns {object} - Kontrol { open, close }.
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initCommandPalette(openTerminalFn) {
     const modal = document.getElementById("cmdModal");
@@ -499,20 +711,30 @@ Part of     : Hannif1324.github.io
     let activeIdx = 0;
     let currentItems = [];
 
+    const jumpTo = (selector) => {
+      const target = document.querySelector(selector);
+      if (target && lenis && !isMotionReduced()) {
+        lenis.scrollTo(target, { offset: -72, duration: 0.9 });
+      } else {
+        location.hash = selector;
+      }
+    };
+
     const commands = [
-      { label: "Lompat ke Beranda", cat: "Navigasi", run: () => { location.hash = "#top"; } },
-      { label: "Lompat ke Tentang Saya", cat: "Navigasi", run: () => { location.hash = "#tentang"; } },
-      { label: "Lompat ke Fokus & Layanan", cat: "Navigasi", run: () => { location.hash = "#layanan"; } },
-      { label: "Lompat ke Teknologi & Stack", cat: "Navigasi", run: () => { location.hash = "#keahlian"; } },
-      { label: "Lompat ke Sistem Produksi", cat: "Navigasi", run: () => { location.hash = "#proyek"; } },
-      { label: "Lompat ke Lab Eksperimen", cat: "Navigasi", run: () => { location.hash = "#lab"; } },
-      { label: "Lompat ke Kontak & Brief", cat: "Navigasi", run: () => { location.hash = "#kontak"; } },
+      { label: "Lompat ke Beranda", cat: "Navigasi", run: () => jumpTo("#top") },
+      { label: "Lompat ke Tentang Saya", cat: "Navigasi", run: () => jumpTo("#tentang") },
+      { label: "Lompat ke Fokus & Layanan", cat: "Navigasi", run: () => jumpTo("#layanan") },
+      { label: "Lompat ke Teknologi & Stack", cat: "Navigasi", run: () => jumpTo("#keahlian") },
+      { label: "Lompat ke Sistem Produksi", cat: "Navigasi", run: () => jumpTo("#proyek") },
+      { label: "Lompat ke Lab Eksperimen", cat: "Navigasi", run: () => jumpTo("#lab") },
+      { label: "Lompat ke Kontak & Brief", cat: "Navigasi", run: () => jumpTo("#kontak") },
       ...DATA.projects.map((p) => ({
-        label: `Buka Studi Kasus: ${p.title}`,
+        label: `Buka Studi Kasus 3D: ${p.title}`,
         cat: p.category,
         run: () => APP.openCaseModal(p.id)
       })),
       { label: "Ganti Tema (Dark / Light)", cat: "Aksi", run: () => APP.toggleTheme() },
+      { label: "Toggle Mode Animasi (GSAP + 3D)", cat: "Aksi", run: () => document.getElementById("motionToggle")?.click() },
       { label: "Buka Terminal Interaktif (>_)", cat: "Aksi", run: () => openTerminalFn() },
       { label: "Salin Email (infohanns@gmail.com)", cat: "Kontak", run: () => APP.copyToClipboard("infohanns@gmail.com", "Email") },
       { label: "Salin WhatsApp (0881-2125-819)", cat: "Kontak", run: () => APP.copyToClipboard("08812125819", "WhatsApp") },
@@ -522,9 +744,7 @@ Part of     : Hannif1324.github.io
 
     const renderList = (query = "") => {
       const q = query.trim().toLowerCase();
-      currentItems = q
-        ? commands.filter((c) => `${c.label} ${c.cat}`.toLowerCase().includes(q))
-        : commands;
+      currentItems = q ? commands.filter((c) => `${c.label} ${c.cat}`.toLowerCase().includes(q)) : commands;
       activeIdx = 0;
 
       if (currentItems.length === 0) {
@@ -554,14 +774,15 @@ Part of     : Hannif1324.github.io
     const open = () => {
       backdrop.hidden = false;
       modal.hidden = false;
+      pauseLenis();
       input.value = "";
       renderList("");
       setTimeout(() => input.focus(), 10);
     };
-
     const close = () => {
       backdrop.hidden = true;
       modal.hidden = true;
+      resumeLenis();
     };
 
     input.addEventListener("input", () => renderList(input.value));
@@ -588,7 +809,6 @@ Part of     : Hannif1324.github.io
 
     openBtn?.addEventListener("click", open);
     backdrop.addEventListener("click", close);
-
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -607,7 +827,7 @@ Part of     : Hannif1324.github.io
    * @returns {object} - Kontrol { open, close }.
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initMiniTerminal() {
     const modal = document.getElementById("termModal");
@@ -643,11 +863,11 @@ Part of     : Hannif1324.github.io
         return;
       }
       if (cmd === "help") {
-        print("Perintah tersedia:\n  whoami      → profil singkat\n  stack       → arsitektur & tech stack inti\n  projects    → daftar 6 sistem produksi\n  open 01..06 → buka modal studi kasus\n  contact     → email, WhatsApp & Instagram\n  theme       → ganti Dark / Light Mode\n  motion      → toggle animasi penuh/minimal\n  clear       → bersihkan layar", "muted");
+        print("Perintah tersedia:\n  whoami      → profil singkat\n  stack       → arsitektur & tech stack inti\n  projects    → daftar 6 sistem produksi\n  open 01..06 → buka modal studi kasus 3D\n  contact     → email, WhatsApp & Instagram\n  theme       → ganti Dark / Light Mode\n  motion      → toggle GSAP + Three.js WebGL\n  clear       → bersihkan layar", "muted");
         return;
       }
       if (cmd === "whoami") {
-        print("Hannif Risky Sutiyono Putra (@Hannif1324)\nFull-Stack Software Engineer · Product Builder\nLokasi : Kediri, Jawa Timur · Remote\nStatus : Terbuka untuk peluang kerja, klien & kolaborasi komunitas", "ok");
+        print("Hannif Risky Sutiyono Putra (@Hannif1324)\nFull-Stack Software Engineer · Product Builder\nEngine : GSAP 3.13 + Lenis + Three.js 0.174 WebGL\nLokasi : Kediri, Jawa Timur · Remote\nStatus : Terbuka untuk kerja, klien & kolaborasi komunitas", "ok");
         return;
       }
       if (cmd === "stack") {
@@ -656,14 +876,14 @@ Part of     : Hannif1324.github.io
       }
       if (cmd === "projects") {
         DATA.projects.forEach((p) => print(`${p.num} · ${p.title} (${p.status})\n   → ${p.flow}`, "muted"));
-        print("Tip: ketik 'open 01' sampai 'open 06' untuk detail lengkap.", "ok");
+        print("Tip: ketik 'open 01' sampai 'open 06' untuk detail 3D lengkap.", "ok");
         return;
       }
       if (cmd.startsWith("open ")) {
         const num = cmd.replace("open", "").trim().padStart(2, "0");
         const found = DATA.projects.find((p) => p.num === num);
         if (found) {
-          print(`Membuka studi kasus ${found.num} · ${found.title}...`, "ok");
+          print(`Membuka studi kasus 3D ${found.num} · ${found.title}...`, "ok");
           close();
           APP.openCaseModal(found.id);
         } else {
@@ -688,21 +908,20 @@ Part of     : Hannif1324.github.io
       print(`Perintah '${raw.trim()}' tidak dikenal. Ketik 'help' untuk melihat daftar.`, "err");
     };
 
-    const boot = () => {
-      if (output.childElementCount > 0) return;
-      print("Hannif1324 Portfolio Shell v2.0 — selamat datang!", "ok");
-      print("Ketik 'help' atau klik tombol perintah cepat di atas.", "muted");
-    };
-
     const open = () => {
-      boot();
+      if (output.childElementCount === 0) {
+        print("Hannif1324 Portfolio Shell v3.0 (GSAP + Three.js) — siap!", "ok");
+        print("Ketik 'help' atau klik tombol perintah cepat di atas.", "muted");
+      }
       backdrop.hidden = false;
       modal.hidden = false;
+      pauseLenis();
       setTimeout(() => input.focus(), 10);
     };
     const close = () => {
       backdrop.hidden = true;
       modal.hidden = true;
+      resumeLenis();
     };
 
     form.addEventListener("submit", (e) => {
@@ -711,7 +930,6 @@ Part of     : Hannif1324.github.io
       input.value = "";
       run(val);
     });
-
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowUp" && history.length > 0) {
         histIdx = Math.max(0, histIdx - 1);
@@ -723,15 +941,12 @@ Part of     : Hannif1324.github.io
         e.preventDefault();
       }
     });
-
     chips?.querySelectorAll("[data-cmd]").forEach((btn) => {
       btn.addEventListener("click", () => run(btn.dataset.cmd));
     });
-
     openBtn?.addEventListener("click", open);
     closeBtn?.addEventListener("click", close);
     backdrop.addEventListener("click", close);
-
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modal.hidden) close();
     });
@@ -740,24 +955,54 @@ Part of     : Hannif1324.github.io
   }
 
   /**
-   * @description : Inisialisasi seluruh sistem motion & interaksi.
+   * @description : Inisialisasi seluruh sistem GSAP + Lenis + Three.js WebGL + interaksi.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function bootMotion() {
+    initLenisAndTicker();
     initMotionToggle();
-    initHeroCanvas();
+    initHeroFallbackCanvas();
     initRoleTyper();
     initScrollChoreography();
     initCounters();
     initPointerInteractions();
     initClickRipple();
     initTechInspector();
+    initSplitHeadings();
+    refreshHorizontalGallery(DATA.projects.length);
+
     const terminal = initMiniTerminal();
     initCommandPalette(terminal.open);
+
+    // Connect Three.js ScrollTrigger morphing once module finishes loading
+    if (window.HannsWebGL?.ready) {
+      setupWebGLMorphScroll();
+    } else if (window.HannsWebGL) {
+      window.HannsWebGL.onReady = () => {
+        canvasControl.pause();
+        setupWebGLMorphScroll();
+      };
+    }
+
+    // Recompute horizontal pin cleanly on desktop resize
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        refreshHorizontalGallery(currentVisibleProjects);
+      }, 220);
+    }, { passive: true });
   }
+
+  window.HannsMotion = {
+    refreshHorizontalGallery,
+    teardownHorizontalGallery,
+    pauseLenis,
+    resumeLenis
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootMotion);

@@ -14,11 +14,15 @@ Portofolio web interaktif milik **Hannif Risky Sutiyono Putra (`Hanns`)** — Fu
 - **Kontak**: `infohanns@gmail.com` · WA `0881-2125-819` · IG `@hanns.me`
 
 ## Fitur Utama
-- Zero build step (HTML5 semantik, CSS3 modern, Vanilla ES6 module) — langsung siap tayang di **GitHub Pages**.
-- Dual theme instan: **Charcoal Warm Amber (Dark)** ↔ **Clean Swiss (Light)** dengan penyimpanan preferensi `localStorage`.
-- **4-Layer GPU Motion Engine** ([motion.js](motion.js)): partikel `<canvas>` amber interaktif (auto-pause di luar layar), cincin orbit & satelit cahaya, *typing role switcher*, *infinite tech marquee*, *scroll progress bar*, *staggered cascade reveal*, *eased number counters*, *cursor spotlight* (`--mx`/`--my`), *3D perspective tilt*, *magnetic CTAs*, *click ripple*, dan animasi *live mini-mockup*.
-- **Mode Tenang (`⚡` / `prefers-reduced-motion`)**: mematikan animasi berat dengan satu klik (tersimpan di `localStorage`).
+- Zero build step (HTML5 semantik, CSS3 modern, Vanilla ES6 + CDN ES Module) — langsung siap tayang di **GitHub Pages**.
+- Dual theme instan: **Charcoal Warm Amber (Dark)** ↔ **Clean Swiss (Light)** dengan penyimpanan preferensi `localStorage` dan sinkronisasi penuh ke shader Three.js.
+- **Tier 3 Motion Engine — GSAP `3.13.0` + Lenis `1.3.4` + Three.js `0.174.0`** ([webgl-stage.js](webgl-stage.js) & [motion.js](motion.js)):
+  - **3-Act Scroll-Driven 3D Particle Morphing** (1 draw call GPU, `0 MB` `.glb`): **Orbital Ring** (Hero) → **Fibonacci Network Globe + Data Arcs** (Tentang & Layanan) → **Isometric 3-Tier Server Grid** (Arsitektur & Proyek).
+  - **Lenis Smooth Momentum Scroll** tersinkron ke `gsap.ticker`, **GSAP `SplitText`** reveal judul editorial, **GSAP `Flip`** morphing filter proyek, dan **GSAP `quickTo()`** untuk *trailing amber cursor ring* & *magnetic CTAs*.
+  - **Pinned Horizontal Project Gallery** di desktop (`>= 1024px`) dengan *velocity skew* halus (otomatis kembali ke grid vertikal di mobile & saat difilter `< 3` kartu).
+  - **Mini 3D Interactive Architecture Viewer** di dalam modal studi kasus (kubus kaca 3D, paket cahaya amber bergerak, drag untuk putar, otomatis `dispose()` saat modal ditutup).
+- **Mode Tenang (`⚡` / `prefers-reduced-motion`)**: mematikan animasi berat & WebGL dengan satu klik (tersimpan di `localStorage`) plus fallback canvas 2D otomatis bila offline.
 - **Tech Tile Inspector**: klik salah satu dari 15 logo teknologi untuk melihat perannya & langsung membuka studi kasus terkait.
 - **Command Palette (`Ctrl+K`)** & **Mini Terminal Interaktif (`>_`)**: navigasi cepat, pencarian studi kasus, salin kontak, dan shell interaktif (`help`, `whoami`, `stack`, `projects`, `open 01..06`, `contact`, `theme`, `motion`, `clear`).
-- Showcase 6 sistem produksi lengkap dengan **UI mini-mockup** dan **modal studi kasus** interaktif.
+- Showcase 6 sistem produksi lengkap dengan **UI mini-mockup** dan **modal studi kasus** berisi tile ikon teknologi berwarna.
 - Form brief kontak interaktif yang langsung mengarah ke WhatsApp & Email terformat.
