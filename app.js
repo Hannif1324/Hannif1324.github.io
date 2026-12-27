@@ -172,11 +172,11 @@ Part of     : Hannif1324.github.io
   }
 
   /**
-   * @description : Merender daftar kartu Layanan, Tier Stack, Grid 15 Teknologi, dan Lab Eksperimen.
+   * @description : Merender daftar kartu Layanan (tab interaktif), Tier Stack (token sorotan), Grid 15 Teknologi (badge jumlah proyek), dan Lab Eksperimen.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function renderStaticSections() {
     const marqueeTrack = document.getElementById("marqueeTrack");
@@ -192,12 +192,18 @@ Part of     : Hannif1324.github.io
       servicesGrid.innerHTML = DATA.services
         .map(
           (s, idx) => `
-          <article class="service-card spotlight-card tilt-card reveal" style="--stagger:${idx}">
-            <div class="service-card__icon" aria-hidden="true">${s.icon}</div>
+          <button type="button" class="service-card spotlight-card tilt-card reveal ${idx === 0 ? "is-active" : ""}" data-service-idx="${idx}" data-icon-type="${s.iconType || ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-controls="serviceBlueprint" style="--stagger:${idx}">
+            <div class="service-card__top">
+              <div class="service-card__icon" aria-hidden="true">${s.icon}</div>
+              <span class="service-card__badge mono">AKTIF</span>
+            </div>
             <h3 class="service-card__title">${s.title}</h3>
             <p class="service-card__desc">${s.desc}</p>
-            <span class="service-card__foot">${s.foot}</span>
-          </article>`
+            <div class="service-card__bottom">
+              <span class="service-card__foot">${s.foot}</span>
+              <span class="service-card__cue mono" aria-hidden="true">Lihat alur →</span>
+            </div>
+          </button>`
         )
         .join("");
     }
@@ -205,29 +211,35 @@ Part of     : Hannif1324.github.io
     const tiersList = document.getElementById("tiersList");
     if (tiersList) {
       tiersList.innerHTML = DATA.tiers
-        .map(
-          (t, idx) => `
-          <article class="tier-card spotlight-card ${t.core ? "is-core" : ""} reveal" style="--stagger:${idx}">
+        .map((t, idx) => {
+          const tokensHTML = t.items
+            .split(" · ")
+            .map((tok) => `<span class="tier-token" data-token="${tok}">${tok}</span>`)
+            .join('<span class="tier-sep" aria-hidden="true"> · </span>');
+          return `
+          <button type="button" class="tier-card spotlight-card ${t.core ? "is-core" : ""} reveal" data-tier-idx="${idx}" aria-pressed="false" style="--stagger:${idx}">
             <div class="tier-card__head">
               <h3 class="tier-card__title">${t.title}</h3>
               <span class="tier-badge">${t.badge}</span>
             </div>
-            <p class="tier-card__items">${t.items}</p>
-          </article>`
-        )
+            <p class="tier-card__items">${tokensHTML}</p>
+          </button>`;
+        })
         .join("");
     }
 
     const techTiles = document.getElementById("techTiles");
     if (techTiles) {
       techTiles.innerHTML = DATA.techTiles
-        .map(
-          (t, idx) => `
-          <button type="button" class="tech-tile spotlight-card reveal" data-tech-idx="${idx}" style="--stagger:${idx % 5}" title="${t.name}" aria-label="Lihat peran ${t.name}">
+        .map((t, idx) => {
+          const countLabel = t.projects && t.projects.length > 0 ? String(t.projects.length) : "LAB";
+          return `
+          <button type="button" class="tech-tile spotlight-card reveal" data-tech-idx="${idx}" data-tier-idx="${t.tierIdx ?? 0}" style="--stagger:${idx % 5}" title="${t.name}" aria-label="Lihat peran ${t.name} (${countLabel === "LAB" ? "R&D Lab" : countLabel + " sistem"})">
+            <span class="tech-tile__count mono" aria-hidden="true">${countLabel}</span>
             <span class="tech-tile__icon" aria-hidden="true">${t.svg}</span>
             <span class="tech-tile__name">${t.name}</span>
-          </button>`
-        )
+          </button>`;
+        })
         .join("");
     }
 
@@ -236,7 +248,7 @@ Part of     : Hannif1324.github.io
       labGrid.innerHTML = DATA.labs
         .map(
           (l, idx) => `
-          <a href="${l.url}" target="_blank" rel="noopener noreferrer" class="lab-card spotlight-card tilt-card reveal" style="--stagger:${idx}">
+          <a href="${l.url}" target="_blank" rel="noopener noreferrer" class="lab-card spotlight-card tilt-card reveal" data-lab-idx="${l.idx}" style="--stagger:${idx}">
             <span class="lab-card__idx">${l.idx}</span>
             <h3 class="lab-card__title">${l.title}</h3>
             <p class="lab-card__desc">${l.desc}</p>
@@ -525,17 +537,77 @@ Part of     : Hannif1324.github.io
   }
 
   /**
+   * @description : Mengisi awal form brief #kontak sesuai layanan yang dipilih tanpa menimpa ketikan manual pengguna, lalu scroll halus ke formulir.
+   * @param {string} topic - Nilai option dropdown #briefTopic.
+   * @param {string} template - Teks awal yang diisikan bila #briefMessage kosong atau masih hasil autofill.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function prefillBrief(topic, template) {
+    try {
+      const topicEl = document.getElementById("briefTopic");
+      const msgEl = document.getElementById("briefMessage");
+      const nameEl = document.getElementById("briefName");
+      const formEl = document.getElementById("briefForm");
+      const sectionEl = document.getElementById("kontak");
+
+      if (topicEl && topic) {
+        const hasOpt = Array.from(topicEl.options).some((opt) => opt.value === topic);
+        if (hasOpt) topicEl.value = topic;
+      }
+
+      if (msgEl && template) {
+        const isEmpty = !msgEl.value.trim();
+        const isAuto = msgEl.dataset.autofilled === "true";
+        if (isEmpty || isAuto) {
+          msgEl.value = template;
+          msgEl.dataset.autofilled = "true";
+        }
+      }
+
+      if (sectionEl) {
+        if (window.HannsMotion?.scrollToElement) {
+          window.HannsMotion.scrollToElement(sectionEl, -72);
+        } else {
+          sectionEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+
+      if (formEl) {
+        formEl.classList.remove("is-highlighted");
+        void formEl.offsetWidth;
+        formEl.classList.add("is-highlighted");
+        setTimeout(() => formEl.classList.remove("is-highlighted"), 1450);
+      }
+
+      setTimeout(() => nameEl?.focus({ preventScroll: true }), 420);
+      showToast("Brief kontak disesuaikan untuk layanan ini.");
+    } catch (err) {
+      console.error("prefillBrief gagal:", err);
+    }
+  }
+
+  /**
    * @description : Mengaktifkan form brief kontak untuk membuka WhatsApp atau Email dengan pesan terformat.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
-   * @modified : 2026-12-27
+   * @modified : 2026-12-28
    */
   function initBriefForm() {
     const form = document.getElementById("briefForm");
     const emailBtn = document.getElementById("sendEmailBtn");
+    const msgEl = document.getElementById("briefMessage");
     const hint = document.getElementById("formHint");
     if (!form || !hint) return;
+
+    if (msgEl) {
+      msgEl.addEventListener("input", () => {
+        msgEl.dataset.autofilled = "false";
+      });
+    }
 
     const getPayload = () => {
       const name = (document.getElementById("briefName")?.value || "").trim();
@@ -660,7 +732,8 @@ Part of     : Hannif1324.github.io
     toggleTheme,
     copyToClipboard,
     showToast,
-    renderProjects
+    renderProjects,
+    prefillBrief
   };
 
   if (document.readyState === "loading") {

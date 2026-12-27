@@ -652,46 +652,387 @@ Part of     : Hannif1324.github.io
   }
 
   /**
-   * @description : Menghubungkan klik pada 15 Tech Tile ke panel Tech Inspector dengan tombol buka studi kasus terkait.
+   * @description : Menggulir halaman secara mulus ke elemen target menggunakan Lenis atau fallback native scrollIntoView.
+   * @param {Element} target - Elemen DOM tujuan.
+   * @param {number} offset - Offset vertikal piksel (default -84).
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function scrollToElement(target, offset = -84) {
+    if (!target) return;
+    if (lenis && !isMotionReduced()) {
+      lenis.scrollTo(target, { offset, duration: 0.9 });
+    } else {
+      target.scrollIntoView({ behavior: isMotionReduced() ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  /**
+   * @description : Menghubungkan 4 kartu layanan (#layanan) sebagai tab interaktif ke panel Service Blueprint (#serviceBlueprint), studi kasus 3D, dan auto-fill brief #kontak.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function initServiceBlueprint() {
+    try {
+      const grid = document.getElementById("servicesGrid");
+      const cards = Array.from(document.querySelectorAll(".service-card[data-service-idx]"));
+      const panel = document.getElementById("serviceBlueprint");
+      if (!grid || !cards.length || !panel || !Array.isArray(DATA.services)) return;
+
+      let activeIdx = 0;
+
+      const renderPanel = (idx) => {
+        const svc = DATA.services[idx];
+        if (!svc) return;
+        activeIdx = idx;
+
+        cards.forEach((c, i) => {
+          const isAct = i === idx;
+          c.classList.toggle("is-active", isAct);
+          c.setAttribute("aria-selected", String(isAct));
+        });
+
+        const deliverablesHTML = (svc.deliverables || [])
+          .map((item) => `<li><span class="sb__check" aria-hidden="true">✓</span><span>${item}</span></li>`)
+          .join("");
+
+        const pipelineHTML = (svc.pipeline || [])
+          .map((step, i, arr) => `<span class="sb__step">${step}</span>${i < arr.length - 1 ? '<span class="sb__arrow" aria-hidden="true">→</span>' : ""}`)
+          .join("");
+
+        const matchedProjects = (svc.projects || [])
+          .map((id) => DATA.projects.find((p) => p.id === id))
+          .filter(Boolean);
+
+        const projectsHTML = matchedProjects
+          .map((p) => `<button type="button" class="ti-proj-btn" data-sb-proj="${p.id}">${p.num} · ${p.title} ↗</button>`)
+          .join("");
+
+        panel.innerHTML = `
+          <div class="sb__inner">
+            <div class="sb__main">
+              <div class="sb__head">
+                <span class="mono-eyebrow">BLUEPRINT // ${svc.foot}</span>
+                <span class="tech-inspector__hint">0${idx + 1} / 0${DATA.services.length}</span>
+              </div>
+              <h3 class="sb__title">${svc.title}</h3>
+              <ul class="sb__list">${deliverablesHTML}</ul>
+              <div class="sb__pipeline" aria-label="Alur pengerjaan">${pipelineHTML}</div>
+            </div>
+            <div class="sb__side">
+              <div class="sb__projects-wrap">
+                <span class="mono-eyebrow">BUKTI SISTEM TERKAIT</span>
+                <div class="sb__projects">${projectsHTML}</div>
+              </div>
+              <div class="sb__cta-row">
+                <button type="button" class="btn btn--amber btn--sm" id="sbCtaBtn">
+                  <span>Diskusi Layanan Ini</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>`;
+
+        panel.querySelectorAll("[data-sb-proj]").forEach((btn) => {
+          btn.addEventListener("click", () => APP.openCaseModal(btn.dataset.sbProj));
+        });
+
+        panel.querySelector("#sbCtaBtn")?.addEventListener("click", () => {
+          APP.prefillBrief?.(svc.briefTopic, svc.briefTemplate);
+        });
+      };
+
+      cards.forEach((card) => {
+        card.addEventListener("click", () => renderPanel(Number(card.dataset.serviceIdx)));
+      });
+
+      grid.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const dir = e.key === "ArrowRight" ? 1 : -1;
+        const next = (activeIdx + dir + cards.length) % cards.length;
+        renderPanel(next);
+        cards[next].focus();
+      });
+
+      renderPanel(0);
+    } catch (err) {
+      console.error("initServiceBlueprint gagal:", err);
+    }
+  }
+
+  /**
+   * @description : Menghubungkan Tier kiri ↔ 15 Tech Tile kanan dengan cross-highlight 2 arah, usage count faktual, Stack Constellation saat hover pill proyek, jump ke Lab R&D, dan navigasi panah keyboard.
    * @returns {void}
    * @throws {never}
    * @author : Gemini Agent
    * @modified : 2026-12-28
    */
   function initTechInspector() {
-    const tiles = document.querySelectorAll(".tech-tile[data-tech-idx]");
-    const nameEl = document.getElementById("tiName");
-    const descEl = document.getElementById("tiDesc");
-    const projEl = document.getElementById("tiProjects");
-    if (!tiles.length || !nameEl || !descEl || !projEl) return;
+    try {
+      const tiersList = document.getElementById("tiersList");
+      const tierCards = Array.from(document.querySelectorAll(".tier-card[data-tier-idx]"));
+      const tilesWrap = document.getElementById("techTiles");
+      const tiles = Array.from(document.querySelectorAll(".tech-tile[data-tech-idx]"));
+      const inspector = document.getElementById("techInspector");
+      const nameEl = document.getElementById("tiName");
+      const badgeEl = document.getElementById("tiBadge");
+      const hintEl = document.getElementById("tiHint");
+      const resetBtn = document.getElementById("tiResetBtn");
+      const descEl = document.getElementById("tiDesc");
+      const projEl = document.getElementById("tiProjects");
+      if (!tiles.length || !inspector || !nameEl || !descEl || !projEl) return;
 
-    const selectTile = (idx) => {
-      const tile = DATA.techTiles[idx];
-      if (!tile) return;
-      tiles.forEach((t, i) => t.classList.toggle("is-selected", i === idx));
-      nameEl.textContent = `TECH // ${tile.name.toUpperCase()}`;
-      descEl.textContent = tile.role || "";
+      const finePointer = Boolean(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+      let selectedTileIdx = 0;
+      let lockedTierIdx = null;
+      let pingTimer = null;
 
-      const matched = (tile.projects || [])
-        .map((id) => DATA.projects.find((p) => p.id === id))
-        .filter(Boolean);
+      const getCols = () => (window.innerWidth <= 640 ? 3 : 5);
 
-      if (matched.length === 0) {
-        projEl.innerHTML = `<span class="tech-inspector__hint">Digunakan pada proyek Lab R&amp;D &amp; otomasi.</span>`;
-      } else {
-        projEl.innerHTML = matched
-          .map((p) => `<button type="button" class="ti-proj-btn" data-open-proj="${p.id}">${p.num} · ${p.title} ↗</button>`)
-          .join("");
+      const applyCrossHighlights = ({ activeTierIdx = null, hitTokens = [], constellationProjectId = null, lockTier = false } = {}) => {
+        const hitSet = new Set(hitTokens);
+
+        tierCards.forEach((tc, i) => {
+          tc.classList.toggle("is-linked", activeTierIdx === i && !lockTier);
+          tc.classList.toggle("is-locked", lockedTierIdx === i);
+          tc.setAttribute("aria-pressed", String(lockedTierIdx === i));
+          tc.querySelectorAll(".tier-token").forEach((tokEl) => {
+            const hit = activeTierIdx === i && hitSet.has(tokEl.dataset.token);
+            tokEl.classList.toggle("is-hit", hit);
+          });
+        });
+
+        tiles.forEach((tileEl, i) => {
+          const dataTile = DATA.techTiles[i];
+          if (!dataTile) return;
+          if (constellationProjectId) {
+            const inProj = (dataTile.projects || []).includes(constellationProjectId);
+            tileEl.classList.toggle("is-constellation", inProj);
+            tileEl.classList.toggle("is-dimmed", !inProj);
+            tileEl.classList.remove("is-tier-match");
+          } else if (activeTierIdx !== null && lockTier) {
+            const inTier = dataTile.tierIdx === activeTierIdx;
+            tileEl.classList.remove("is-constellation");
+            tileEl.classList.toggle("is-tier-match", inTier);
+            tileEl.classList.toggle("is-dimmed", !inTier);
+          } else {
+            tileEl.classList.remove("is-constellation", "is-tier-match", "is-dimmed");
+          }
+        });
+      };
+
+      const restoreLockedState = () => {
+        inspector.classList.remove("is-preview");
+        if (lockedTierIdx !== null) {
+          renderInspectorForTier(lockedTierIdx);
+        } else {
+          renderInspectorForTile(selectedTileIdx, false);
+        }
+      };
+
+      const bindInspectorButtons = () => {
         projEl.querySelectorAll("[data-open-proj]").forEach((btn) => {
-          btn.addEventListener("click", () => APP.openCaseModal(btn.dataset.openProj));
+          const pid = btn.dataset.openProj;
+          btn.addEventListener("click", () => APP.openCaseModal(pid));
+          if (finePointer) {
+            btn.addEventListener("pointerenter", () => {
+              applyCrossHighlights({
+                activeTierIdx: lockedTierIdx !== null ? lockedTierIdx : DATA.techTiles[selectedTileIdx]?.tierIdx ?? null,
+                hitTokens: lockedTierIdx !== null ? [] : DATA.techTiles[selectedTileIdx]?.matchTokens || [],
+                constellationProjectId: pid,
+                lockTier: lockedTierIdx !== null
+              });
+            });
+            btn.addEventListener("pointerleave", () => {
+              applyCrossHighlights(
+                lockedTierIdx !== null
+                  ? { activeTierIdx: lockedTierIdx, lockTier: true }
+                  : { activeTierIdx: DATA.techTiles[selectedTileIdx]?.tierIdx ?? null, hitTokens: DATA.techTiles[selectedTileIdx]?.matchTokens || [] }
+              );
+            });
+          }
+        });
+
+        projEl.querySelectorAll("[data-open-lab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const labIdx = btn.dataset.openLab;
+            const target = document.querySelector(`.lab-card[data-lab-idx="${labIdx}"]`);
+            if (!target) return;
+            scrollToElement(target, -120);
+            document.querySelectorAll(".lab-card.is-pinged").forEach((el) => el.classList.remove("is-pinged"));
+            void target.offsetWidth;
+            target.classList.add("is-pinged");
+            clearTimeout(pingTimer);
+            pingTimer = setTimeout(() => target.classList.remove("is-pinged"), 1800);
+            APP.showToast(`Menuju ${labIdx}...`);
+          });
+        });
+      };
+
+      const buildPillsHTML = (projectIds = [], labIds = []) => {
+        const projHTML = projectIds
+          .map((id) => DATA.projects.find((p) => p.id === id))
+          .filter(Boolean)
+          .map((p) => `<button type="button" class="ti-proj-btn" data-open-proj="${p.id}" title="Hover untuk sorot stack proyek, klik untuk detail 3D">${p.num} · ${p.title} ↗</button>`)
+          .join("");
+
+        const labHTML = labIds
+          .map((idx) => DATA.labs.find((l) => l.idx === idx))
+          .filter(Boolean)
+          .map((l) => `<button type="button" class="ti-proj-btn ti-proj-btn--lab" data-open-lab="${l.idx}" title="Lompat ke kartu Lab R&D">${l.idx} · ${l.title.replace(/&#8209;/g, "-")} ↓</button>`)
+          .join("");
+
+        return projHTML + labHTML;
+      };
+
+      const renderInspectorForTile = (idx, isPreview = false) => {
+        const tile = DATA.techTiles[idx];
+        if (!tile) return;
+
+        tiles.forEach((t, i) => t.classList.toggle("is-selected", i === selectedTileIdx && lockedTierIdx === null));
+        inspector.classList.toggle("is-preview", isPreview);
+
+        const pCount = (tile.projects || []).length;
+        const lCount = (tile.labs || []).length;
+        const tierObj = DATA.tiers[tile.tierIdx];
+
+        nameEl.textContent = `TECH // ${tile.name.toUpperCase()}`;
+        if (badgeEl) {
+          badgeEl.textContent = pCount > 0 ? `${pCount} SISTEM` : `${lCount} LAB R&D`;
+        }
+        if (hintEl) {
+          hintEl.textContent = isPreview
+            ? "Pratinjau hover"
+            : tierObj
+              ? `${tierObj.badge}`
+              : "Klik tile di atas";
+        }
+        if (resetBtn) resetBtn.hidden = true;
+        descEl.textContent = tile.role || "";
+
+        const pills = buildPillsHTML(tile.projects || [], tile.labs || []);
+        projEl.innerHTML = pills || `<span class="tech-inspector__hint">Digunakan pada proyek Lab R&amp;D &amp; otomasi.</span>`;
+        bindInspectorButtons();
+
+        applyCrossHighlights({
+          activeTierIdx: tile.tierIdx ?? null,
+          hitTokens: tile.matchTokens || [],
+          lockTier: false
+        });
+      };
+
+      const renderInspectorForTier = (tierIdx) => {
+        const tier = DATA.tiers[tierIdx];
+        if (!tier) return;
+
+        tiles.forEach((t) => t.classList.remove("is-selected"));
+        inspector.classList.remove("is-preview");
+
+        const pCount = (tier.projects || []).length;
+        const lCount = (tier.labs || []).length;
+        nameEl.textContent = `LAYER // ${tier.title.replace(/^\d+\s*·\s*/, "").toUpperCase()}`;
+        if (badgeEl) {
+          badgeEl.textContent = pCount > 0 ? `${pCount} SISTEM` : `${lCount} LAB R&D`;
+        }
+        if (hintEl) hintEl.textContent = "Filter aktif";
+        if (resetBtn) resetBtn.hidden = false;
+        descEl.textContent = tier.summary || "";
+
+        const pills = buildPillsHTML(tier.projects || [], tier.labs || []);
+        projEl.innerHTML = pills || "";
+        bindInspectorButtons();
+
+        applyCrossHighlights({
+          activeTierIdx: tierIdx,
+          hitTokens: [],
+          lockTier: true
+        });
+      };
+
+      tiles.forEach((tile) => {
+        const idx = Number(tile.dataset.techIdx);
+        tile.addEventListener("click", () => {
+          lockedTierIdx = null;
+          selectedTileIdx = idx;
+          renderInspectorForTile(idx, false);
+        });
+        if (finePointer) {
+          tile.addEventListener("pointerenter", () => {
+            if (lockedTierIdx !== null) return;
+            renderInspectorForTile(idx, true);
+          });
+        }
+      });
+
+      if (finePointer) {
+        tilesWrap?.addEventListener("pointerleave", () => {
+          if (lockedTierIdx === null) restoreLockedState();
         });
       }
-    };
 
-    tiles.forEach((tile) => {
-      tile.addEventListener("click", () => selectTile(Number(tile.dataset.techIdx)));
-    });
-    selectTile(0);
+      tierCards.forEach((tc) => {
+        const tIdx = Number(tc.dataset.tierIdx);
+        tc.addEventListener("click", () => {
+          if (lockedTierIdx === tIdx) {
+            lockedTierIdx = null;
+            renderInspectorForTile(selectedTileIdx, false);
+          } else {
+            lockedTierIdx = tIdx;
+            renderInspectorForTier(tIdx);
+          }
+        });
+        if (finePointer) {
+          tc.addEventListener("pointerenter", () => {
+            applyCrossHighlights({
+              activeTierIdx: tIdx,
+              hitTokens: [],
+              lockTier: true
+            });
+            tierCards.forEach((el, i) => el.classList.toggle("is-linked", i === tIdx && lockedTierIdx !== i));
+          });
+        }
+      });
+
+      if (finePointer) {
+        tiersList?.addEventListener("pointerleave", () => {
+          restoreLockedState();
+        });
+      }
+
+      resetBtn?.addEventListener("click", () => {
+        lockedTierIdx = null;
+        renderInspectorForTile(selectedTileIdx, false);
+      });
+
+      // Arrow-key navigation inside the 5x3 (or 3x5 mobile) tile grid
+      tilesWrap?.addEventListener("keydown", (e) => {
+        const keys = ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"];
+        if (!keys.includes(e.key)) return;
+        const focused = document.activeElement?.closest?.(".tech-tile[data-tech-idx]");
+        if (!focused) return;
+        e.preventDefault();
+        const cur = Number(focused.dataset.techIdx);
+        const cols = getCols();
+        let next = cur;
+        if (e.key === "ArrowRight") next = (cur + 1) % tiles.length;
+        if (e.key === "ArrowLeft") next = (cur - 1 + tiles.length) % tiles.length;
+        if (e.key === "ArrowDown") next = Math.min(tiles.length - 1, cur + cols);
+        if (e.key === "ArrowUp") next = Math.max(0, cur - cols);
+        lockedTierIdx = null;
+        selectedTileIdx = next;
+        tiles[next].focus();
+        renderInspectorForTile(next, false);
+      });
+
+      renderInspectorForTile(0, false);
+    } catch (err) {
+      console.error("initTechInspector gagal:", err);
+    }
   }
 
   /**
@@ -1194,6 +1535,7 @@ Part of     : Hannif1324.github.io
     initAboutDeployCli();
     initPointerInteractions();
     initClickRipple();
+    initServiceBlueprint();
     initTechInspector();
     initSplitHeadings();
     refreshHorizontalGallery(DATA.projects.length);
@@ -1225,7 +1567,8 @@ Part of     : Hannif1324.github.io
     refreshHorizontalGallery,
     teardownHorizontalGallery,
     pauseLenis,
-    resumeLenis
+    resumeLenis,
+    scrollToElement
   };
 
   if (document.readyState === "loading") {

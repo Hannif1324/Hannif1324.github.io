@@ -453,7 +453,8 @@ Part of     : Hannif1324.github.io
           <p class="section__sub">Dirancang untuk kebutuhan tim rekayasa, operasional bisnis nyata, dan kolaborasi komunitas teknologi.</p>
         </div>
 
-        <div class="services-grid" id="servicesGrid"></div>
+        <div class="services-grid" id="servicesGrid" role="tablist" aria-label="Pilih fokus layanan"></div>
+        <div class="service-blueprint spotlight-card reveal" id="serviceBlueprint" role="tabpanel" aria-live="polite"></div>
       </div>
     </section>
 
@@ -477,8 +478,14 @@ Part of     : Hannif1324.github.io
             <div class="tech-tiles" id="techTiles" aria-label="Grid teknologi utama"></div>
             <div class="tech-inspector spotlight-card" id="techInspector" aria-live="polite">
               <div class="tech-inspector__head">
-                <span class="mono-eyebrow" id="tiName">PILIH TEKNOLOGI</span>
-                <span class="tech-inspector__hint">Klik tile di atas</span>
+                <div class="tech-inspector__titles">
+                  <span class="mono-eyebrow" id="tiName">PILIH TEKNOLOGI</span>
+                  <span class="ti-meta-badge mono" id="tiBadge"></span>
+                </div>
+                <div class="tech-inspector__ctrl">
+                  <span class="tech-inspector__hint" id="tiHint">Klik tile di atas</span>
+                  <button type="button" class="ti-reset-btn mono" id="tiResetBtn" hidden>Reset Filter</button>
+                </div>
               </div>
               <p class="tech-inspector__desc" id="tiDesc">Klik salah satu dari 15 logo teknologi di atas untuk melihat perannya di sistem produksi maupun proyek terkait.</p>
               <div class="tech-inspector__projects" id="tiProjects"></div>
