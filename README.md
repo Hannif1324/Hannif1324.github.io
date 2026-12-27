@@ -1,7 +1,7 @@
 <!-- [AGENT-GENERATED]
 Description : Web portfolio repository overview for hannif1324.github.io
 Created     : 2026-12-27
-Modified    : 2026-12-27
+Modified    : 2026-12-28
 Part of     : Hannif1324.github.io
 -->
 
@@ -22,6 +22,7 @@ Portofolio web interaktif milik **Hannif Risky Sutiyono Putra (`Hanns`)** — Fu
   - **Pinned Horizontal Project Gallery** di desktop (`>= 1024px`) dengan *velocity skew* halus (otomatis kembali ke grid vertikal di mobile & saat difilter `< 3` kartu).
   - **Mini 3D Interactive Architecture Viewer** di dalam modal studi kasus (kubus kaca 3D, paket cahaya amber bergerak, drag untuk putar, otomatis `dispose()` saat modal ditutup).
 - **Mode Tenang (`⚡` / `prefers-reduced-motion`)**: mematikan animasi berat & WebGL dengan satu klik (tersimpan di `localStorage`) plus fallback canvas 2D otomatis bila offline.
+- **Animated CLI Deploy Profile Card (`#tentang`)**: kartu profil bergaya terminal *one-shot* yang hanya berjalan 1 kali saat masuk viewport (~2,2 detik: ketik perintah → loading download `0%–100%` → tampil 5 baris profil satu per satu → `HTTP 200 OK`), nol-CLS (`0px` height shift), klik-salin langsung Email & WhatsApp, berhenti total setelah selesai (reset hanya saat *page reload*), serta langsung tampil penuh pada Mode Tenang / `prefers-reduced-motion`.
 - **Tech Tile Inspector**: klik salah satu dari 15 logo teknologi untuk melihat perannya & langsung membuka studi kasus terkait.
 - **Command Palette (`Ctrl+K`)** & **Mini Terminal Interaktif (`>_`)**: navigasi cepat, pencarian studi kasus, salin kontak, dan shell interaktif (`help`, `whoami`, `stack`, `projects`, `open 01..06`, `contact`, `theme`, `motion`, `clear`).
 - Showcase 6 sistem produksi lengkap dengan **UI mini-mockup** dan **modal studi kasus** berisi tile ikon teknologi berwarna.

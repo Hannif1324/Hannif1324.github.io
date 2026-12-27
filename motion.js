@@ -33,6 +33,7 @@ Part of     : Hannif1324.github.io
   let morphTriggers = [];
   let canvasControl = { resume: () => {}, pause: () => {} };
   let currentVisibleProjects = DATA.projects.length;
+  let completeAboutCli = null;
 
   /**
    * @description : Mengecek apakah mode gerak dikurangi oleh OS atau tombol manual pengguna.
@@ -307,6 +308,7 @@ Part of     : Hannif1324.github.io
         teardownHorizontalGallery();
         morphTriggers.forEach((tr) => tr.kill());
         morphTriggers = [];
+        completeAboutCli?.();
         APP.showToast("Mode tenang aktif (animasi dikurangi)");
       }
     });
@@ -955,6 +957,227 @@ Part of     : Hannif1324.github.io
   }
 
   /**
+   * @description : Menjalankan animasi CLI deploy one-shot pada kartu profil #tentang (ketik → download → tampil 1 per 1 → 200 OK). Hanya berjalan sekali saat masuk layar dan reset saat halaman di-reload.
+   * @returns {void}
+   * @throws {never}
+   * @author : Gemini Agent
+   * @modified : 2026-12-28
+   */
+  function initAboutDeployCli() {
+    try {
+      const card = document.getElementById("aboutCliCard");
+      const statusEl = document.getElementById("cliStatus");
+      const cmdEl = document.getElementById("cliCmdText");
+      const progressRow = document.getElementById("cliProgressRow");
+      const divider = card?.querySelector(".cli-divider");
+      const pctEl = document.getElementById("cliPct");
+      const bytesEl = document.getElementById("cliBytes");
+      const rows = card ? Array.from(card.querySelectorAll(".cli-row")) : [];
+      const foot = document.getElementById("cliFoot");
+
+      if (!card || !statusEl || !cmdEl || !progressRow || !pctEl || !bytesEl || !rows.length || !foot) {
+        return;
+      }
+
+      const fullCmd = cmdEl.dataset.cmd || cmdEl.textContent || "deploy --profile hanns --env=prod";
+      const totalKB = 14.2;
+      let started = false;
+      let finished = false;
+      let timers = [];
+      let progressTween = null;
+      let progressRaf = null;
+
+      const setStatus = (label, mode) => {
+        statusEl.textContent = label;
+        statusEl.classList.remove("cli-card__status--idle", "cli-card__status--running", "cli-card__status--live");
+        statusEl.classList.add(`cli-card__status--${mode}`);
+      };
+
+      const setProgress = (p) => {
+        const clamped = Math.min(1, Math.max(0, p));
+        card.style.setProperty("--cli-p", clamped.toFixed(4));
+        pctEl.textContent = `${Math.round(clamped * 100)}%`;
+        bytesEl.textContent = `(${(clamped * totalKB).toFixed(1)} KB)`;
+      };
+
+      const clearPending = () => {
+        timers.forEach((id) => clearTimeout(id));
+        timers = [];
+        if (progressTween) {
+          progressTween.kill();
+          progressTween = null;
+        }
+        if (progressRaf !== null) {
+          cancelAnimationFrame(progressRaf);
+          progressRaf = null;
+        }
+      };
+
+      const showInstantComplete = () => {
+        clearPending();
+        started = true;
+        finished = true;
+        card.classList.remove("is-armed", "is-typing");
+        card.classList.add("is-complete");
+        cmdEl.textContent = fullCmd;
+        setProgress(1);
+        progressRow.classList.add("is-shown");
+        divider?.classList.add("is-shown");
+        rows.forEach((r) => r.classList.add("is-shown"));
+        foot.classList.add("is-shown");
+        setStatus("LIVE", "live");
+      };
+
+      completeAboutCli = showInstantComplete;
+
+      if (isMotionReduced()) {
+        showInstantComplete();
+        return;
+      }
+
+      // Arm once before scroll enter (keeps exact DOM height -> CLS = 0)
+      card.classList.add("is-armed");
+      card.classList.remove("is-typing", "is-complete");
+      cmdEl.textContent = "";
+      setProgress(0);
+      setStatus("IDLE", "idle");
+
+      const schedule = (fn, ms) => {
+        const id = setTimeout(fn, ms);
+        timers.push(id);
+      };
+
+      const runSequence = () => {
+        if (started || finished) return;
+        if (isMotionReduced()) {
+          showInstantComplete();
+          return;
+        }
+        started = true;
+        setStatus("RUNNING", "running");
+        card.classList.add("is-typing");
+
+        // Phase 1: Typing command (~650ms)
+        const charDelay = Math.max(16, Math.round(620 / Math.max(1, fullCmd.length)));
+        for (let i = 1; i <= fullCmd.length; i++) {
+          schedule(() => {
+            if (finished) return;
+            cmdEl.textContent = fullCmd.slice(0, i);
+          }, i * charDelay);
+        }
+
+        const typeEnd = fullCmd.length * charDelay + 60;
+
+        // Phase 2: Simulated manifest download progress (~580ms)
+        schedule(() => {
+          if (finished) return;
+          progressRow.classList.add("is-shown");
+          const durMs = 580;
+          if (hasGSAP) {
+            const state = { p: 0 };
+            progressTween = window.gsap.to(state, {
+              p: 1,
+              duration: durMs / 1000,
+              ease: "power2.out",
+              onUpdate: () => {
+                if (!finished) setProgress(state.p);
+              },
+              onComplete: () => {
+                progressTween = null;
+                if (!finished) setProgress(1);
+              }
+            });
+          } else {
+            const t0 = performance.now();
+            const step = (now) => {
+              if (finished) {
+                progressRaf = null;
+                return;
+              }
+              const t = Math.min(1, (now - t0) / durMs);
+              const eased = 1 - Math.pow(1 - t, 2);
+              setProgress(eased);
+              if (t < 1) {
+                progressRaf = requestAnimationFrame(step);
+              } else {
+                progressRaf = null;
+              }
+            };
+            progressRaf = requestAnimationFrame(step);
+          }
+        }, typeEnd);
+
+        // Phase 3: Reveal 5 profile lines 1-by-1 (~160ms stagger)
+        const rowsStart = typeEnd + 620;
+        schedule(() => {
+          if (finished) return;
+          if (progressTween) {
+            progressTween.kill();
+            progressTween = null;
+          }
+          if (progressRaf !== null) {
+            cancelAnimationFrame(progressRaf);
+            progressRaf = null;
+          }
+          progressRow.classList.add("is-shown");
+          setProgress(1);
+          divider?.classList.add("is-shown");
+        }, rowsStart - 60);
+
+        rows.forEach((row, idx) => {
+          schedule(() => {
+            if (finished) return;
+            row.classList.add("is-shown");
+          }, rowsStart + idx * 160);
+        });
+
+        // Phase 4: Mark deployed & stop all timers permanently until reload
+        const finishAt = rowsStart + rows.length * 160 + 120;
+        schedule(() => {
+          cmdEl.textContent = fullCmd;
+          progressRow.classList.add("is-shown");
+          setProgress(1);
+          divider?.classList.add("is-shown");
+          rows.forEach((r) => r.classList.add("is-shown"));
+          foot.classList.add("is-shown");
+          card.classList.remove("is-armed", "is-typing");
+          card.classList.add("is-complete");
+          setStatus("LIVE", "live");
+          finished = true;
+          clearPending();
+        }, finishAt);
+      };
+
+      if (hasScrollTrigger) {
+        window.ScrollTrigger.create({
+          trigger: card,
+          start: "top 84%",
+          once: true,
+          onEnter: runSequence
+        });
+      } else if ("IntersectionObserver" in window) {
+        const obs = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                obs.unobserve(card);
+                runSequence();
+              }
+            });
+          },
+          { threshold: 0.2 }
+        );
+        obs.observe(card);
+      } else {
+        showInstantComplete();
+      }
+    } catch (err) {
+      console.error("initAboutDeployCli gagal:", err);
+      completeAboutCli?.();
+    }
+  }
+
+  /**
    * @description : Inisialisasi seluruh sistem GSAP + Lenis + Three.js WebGL + interaksi.
    * @returns {void}
    * @throws {never}
@@ -968,6 +1191,7 @@ Part of     : Hannif1324.github.io
     initRoleTyper();
     initScrollChoreography();
     initCounters();
+    initAboutDeployCli();
     initPointerInteractions();
     initClickRipple();
     initTechInspector();
